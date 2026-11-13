@@ -1,5 +1,9 @@
 """Tests for the MCP server (xca_mcp.server)."""
+import asyncio
 import subprocess
+
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from xca_mcp.server import create_server
 
@@ -18,43 +22,91 @@ EXPECTED_TOOLS = {
 }
 
 
+def call(*args, **kwargs):
+    return asyncio.run(*args, **kwargs)
+
+
+def patch_run(monkeypatch, rc=0, stdout="", stderr=""):
+    def _run(argv, **kw):
+        captured["argv"] = list(argv)
+        return subprocess.CompletedProcess(argv, rc, stdout=stdout, stderr=stderr)
+
+    captured = {}
+    monkeypatch.setattr("xca_mcp.cli.subprocess.run", _run)
+    return captured
+
+
 def test_all_tools_registered():
     server = create_server(binary="xca")
-    tools = __import__("asyncio").run(server.list_tools())
+    tools = call(server.list_tools())
     names = {t.name for t in tools}
     assert EXPECTED_TOOLS <= names
 
 
 def test_list_items_tool_returns_clean_text(monkeypatch):
-    def _run(argv, **kw):
-        return subprocess.CompletedProcess(
-            argv, 0,
-            stdout="\x1b[33m   42 \x1b[0m\x1b[32mKey  \x1b[0m MyKey\n",
-            stderr="",
-        )
-
-    monkeypatch.setattr("xca_mcp.cli.subprocess.run", _run)
+    patch_run(
+        monkeypatch,
+        stdout="\x1b[33m   42 \x1b[0m\x1b[32mKey  \x1b[0m MyKey\n",
+    )
     server = create_server(binary="xca", database="/tmp/ca.xdb", password="pw")
-    res = __import__("asyncio").run(server.call_tool("xca_list_items", {}))
+    res = call(server.call_tool("xca_list_items", {}))
     assert not res.is_error
     assert "MyKey" in res.content[0].text
 
 
 def test_keygen_tool_forwards_arguments(monkeypatch):
-    captured = {}
-
-    def _run(argv, **kw):
-        captured["argv"] = list(argv)
-        return subprocess.CompletedProcess(argv, 0, stdout="key created\n", stderr="")
-
-    monkeypatch.setattr("xca_mcp.cli.subprocess.run", _run)
+    captured = patch_run(monkeypatch, stdout="key created\n")
     server = create_server(binary="xca")
-    res = __import__("asyncio").run(
-        server.call_tool(
-            "xca_keygen", {"key_type": "RSA:2048", "name": "test-key"}
-        )
-    )
+    res = call(server.call_tool(
+        "xca_keygen", {"key_type": "RSA:2048", "name": "test-key"}
+    ))
     assert not res.is_error
     argv = captured["argv"]
     assert argv[argv.index("--keygen") + 1] == "RSA:2048"
     assert argv[argv.index("--name") + 1] == "test-key"
+
+
+def test_revoke_tool_forwards_arguments(monkeypatch):
+    captured = patch_run(monkeypatch, stdout="revoked\n")
+    server = create_server(binary="xca")
+    res = call(server.call_tool(
+        "xca_revoke", {"item": "web-cert", "reason": "Superseded"}
+    ))
+    assert not res.is_error
+    argv = captured["argv"]
+    assert argv[argv.index("--revoke") + 1] == "web-cert"
+    assert argv[argv.index("--reason") + 1] == "Superseded"
+
+
+def test_unrevoke_tool_forwards_arguments(monkeypatch):
+    captured = patch_run(monkeypatch, stdout="unrevoked\n")
+    server = create_server(binary="xca")
+    res = call(server.call_tool("xca_unrevoke", {"item": "web-cert"}))
+    assert not res.is_error
+    assert captured["argv"][captured["argv"].index("--unrevoke") + 1] == "web-cert"
+
+
+def test_sign_request_tool_forwards_arguments(monkeypatch):
+    captured = patch_run(monkeypatch, stdout="signed\n")
+    server = create_server(binary="xca")
+    res = call(server.call_tool(
+        "xca_sign_request",
+        {"request": "9", "signer": "Test IntermediateCA",
+         "name": "web-cert", "days": 90, "hash_algo": "sha256",
+         "copy_req_ext": True},
+    ))
+    assert not res.is_error
+    argv = captured["argv"]
+    assert argv[argv.index("--sign-req") + 1] == "9"
+    assert argv[argv.index("--signer") + 1] == "Test IntermediateCA"
+    assert argv[argv.index("--name") + 1] == "web-cert"
+    assert argv[argv.index("--days") + 1] == "90"
+    assert argv[argv.index("--hash") + 1] == "sha256"
+    assert "--copy-req-ext" in argv
+
+
+def test_xca_failure_becomes_tool_error_with_details(monkeypatch):
+    patch_run(monkeypatch, rc=1, stderr="Error: password wrong\n")
+    server = create_server(binary="xca", database="/tmp/ca.xdb", password="pw")
+    with pytest.raises(ToolError, match="password wrong"):
+        call(server.call_tool("xca_list_items", {}))

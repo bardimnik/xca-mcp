@@ -45,9 +45,21 @@ def test_list_items_builds_command(monkeypatch):
     make_client().list_items()
     argv = c["argv"]
     assert argv[0] == "xca"
-    assert "--no-gui" in argv
     assert "--database" in argv and "/tmp/ca.xdb" in argv
     assert "--list-items" in argv
+
+
+def test_console_mode_via_env_not_argv(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().list_items()
+    assert c["env"]["XCA_NO_GUI"] == "1"
+    assert "--no-gui" not in c["argv"]
+
+
+def test_child_stdin_is_devnull(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().list_items()
+    assert c["kwargs"]["stdin"] == subprocess.DEVNULL
 
 
 def test_password_passed_via_env_not_argv(monkeypatch):
@@ -57,7 +69,6 @@ def test_password_passed_via_env_not_argv(monkeypatch):
     assert "topsecret" not in joined, "password must never leak into argv"
     assert "--password" in joined and "env:XCA_MCP_PW" in joined
     assert c["env"]["XCA_MCP_PW"] == "topsecret"
-    assert c["env"]["XCA_NO_GUI"] == "1"
 
 
 def test_no_database_and_password_options_when_unset(monkeypatch):
@@ -100,19 +111,95 @@ def test_keygen_without_name_omits_name_option(monkeypatch):
     assert "--name" not in c["argv"]
 
 
-def test_import_files_command(monkeypatch):
-    c = fake_run(monkeypatch)
+def test_import_files_one_invocation_per_file(monkeypatch):
+    calls = []
+
+    def _run(argv, **kwargs):
+        calls.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("xca_mcp.cli.subprocess.run", _run)
     make_client().import_files(["/a.pem", "/b.p12"], names=["a", "b"])
-    argv = c["argv"]
-    assert "--import" in argv and "--exit" in argv
-    assert argv.index("--import") < argv.index("/a.pem")
-    assert argv[argv.index("--import-names") + 1] == "a;b"
+    assert len(calls) == 2, "one CLI invocation per file (XCA multi-key quirk)"
+    assert calls[0][-1] == "/a.pem"
+    assert calls[1][-1] == "/b.p12"
+    assert calls[0][calls[0].index("--import-names") + 1] == "a"
+    assert calls[1][calls[1].index("--import-names") + 1] == "b"
+    for argv in calls:
+        assert argv.index("--import") < argv.index(
+            "--import-names"
+        ) or "--import-names" not in argv
+        assert argv.index("--import") < len(argv) - 1
 
 
 def test_import_files_without_names(monkeypatch):
     c = fake_run(monkeypatch)
     make_client().import_files(["/a.pem"])
     assert "--import-names" not in c["argv"]
+
+
+def test_import_files_names_must_match_paths():
+    with pytest.raises(ValueError):
+        make_client().import_files(["/a.pem", "/b.pem"], names=["a"])
+
+
+def test_import_files_rejects_empty_paths():
+    with pytest.raises(ValueError):
+        make_client().import_files([])
+
+
+def test_import_failure_names_the_file(monkeypatch):
+    fake_run(monkeypatch, rc=1, stderr="Error: password wrong\n")
+    with pytest.raises(XcaError) as exc:
+        make_client().import_files(["/a.pem", "/b.pem"])
+    assert "/a.pem" in str(exc.value)
+
+
+def test_error_marker_in_stdout_raises_even_with_rc0(monkeypatch):
+    fake_run(
+        monkeypatch,
+        stdout="\nError: The following error occurred:\n"
+               "Please enter the database password\n",
+    )
+    with pytest.raises(XcaError) as exc:
+        make_client().import_files(["/a.pem"])
+    assert "The following error occurred" in str(exc.value)
+    assert exc.value.returncode == 0
+
+
+def test_error_marker_not_confused_with_data_lines(monkeypatch):
+    fake_run(
+        monkeypatch,
+        stdout="\x1b[33m   42 \x1b[0m\x1b[32mKey  \x1b[0m name 'Error:'\n",
+    )
+    assert "name 'Error:'" in make_client().list_items()
+
+
+def test_user_args_must_not_start_with_dash(monkeypatch):
+    fake_run(monkeypatch)
+    c = make_client()
+    with pytest.raises(ValueError):
+        c.keygen("--index=/tmp/pwn")
+    with pytest.raises(ValueError):
+        c.revoke("--database=/other.xdb")
+    with pytest.raises(ValueError):
+        c.crlgen("-ca")
+    with pytest.raises(ValueError):
+        c.show_item("-1")
+    with pytest.raises(ValueError):
+        c.import_files(["-weird.pem"])
+    with pytest.raises(ValueError):
+        c.sign_request("9", "--hierarchy=/tmp/pwn")
+
+
+def test_timeout_raises_xca_error(monkeypatch):
+    def _run(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, 180)
+
+    monkeypatch.setattr("xca_mcp.cli.subprocess.run", _run)
+    with pytest.raises(XcaError) as exc:
+        make_client().list_items()
+    assert exc.value.returncode == -1
 
 
 def test_show_item_text(monkeypatch):

@@ -9,17 +9,34 @@ and password through environment variables:
     XCA_MCP_PASSWORD  database password (optional)
 """
 import os
+from functools import wraps
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
-from .cli import XcaClient
+from .cli import XcaClient, XcaError
 
 DB_LIMITATION = (
     "Note: revocation and CSR signing require the upstream patch "
-    "(branch feature/cli-revoke-signreq of chris2511/xca, adds --revoke, "
-    "--unrevoke and --sign-req); stock XCA >= 2.9 only offers keygen, "
-    "import and crlgen on the command line."
+    "(pull request #745 to chris2511/xca, branch feature/cli-revoke-signreq "
+    "at github.com/bardimnik/xca, adds --revoke, --unrevoke and --sign-req). "
+    "Stock XCA >= 2.9 only offers keygen, import and crlgen on the command "
+    "line; the revoked/sign tools then fail with a clear error."
 )
+
+
+def tool_errors(fn):
+    """Turn XcaClient failures into ToolError so the agent sees the
+    actual XCA message instead of a generic 'Error executing tool'."""
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except (XcaError, ValueError) as exc:
+            raise ToolError(f"xca-mcp: {exc}") from exc
+
+    return wrapper
 
 
 def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer:
@@ -43,24 +60,28 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
     # -- read-only (audit) ---------------------------------------------------
 
     @server.tool()
+    @tool_errors
     def xca_list_items() -> str:
         """List all items in the XCA database: id, type (Key, Cert, Req,
         CRL, Temp) and internal name. Use the id with xca_get_item."""
         return client.list_items()
 
     @server.tool()
+    @tool_errors
     def xca_list_issuers() -> str:
         """List all CA certificates that can act as issuers (have a
         private key and CA:TRUE basic constraint)."""
         return client.list_issuers()
 
     @server.tool()
+    @tool_errors
     def xca_list_curves() -> str:
         """List all Elliptic curves known to XCA (usable in key types
         like 'EC:<curve>')."""
         return client.list_curves()
 
     @server.tool()
+    @tool_errors
     def xca_get_item(item_id: str, fmt: str = "text") -> str:
         """Show a database item selected by id.
 
@@ -73,6 +94,7 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
         return client.show_item(item_id, fmt)
 
     @server.tool()
+    @tool_errors
     def xca_version() -> str:
         """Return the XCA version."""
         return client.version()
@@ -80,6 +102,7 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
     # -- write (management) ---------------------------------------------------
 
     @server.tool()
+    @tool_errors
     def xca_keygen(key_type: str, name: str | None = None) -> str:
         """Generate a new key and import it into the database.
 
@@ -92,18 +115,24 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
         return client.keygen(key_type, name)
 
     @server.tool()
+    @tool_errors
     def xca_import_files(paths: list[str], names: list[str] | None = None) -> str:
         """Import files into the database: PEM/DER certificates, keys,
-        PKCS#10 requests, PKCS#12 bundles, CRLs.
+        PKCS#10 requests, PKCS#12 bundles, CRLs. Each file is imported
+        with its own XCA invocation (XCA fails on the second private
+        key within one invocation), so per-file failures are reported
+        individually.
 
         Args:
             paths: file paths to import.
-            names: optional internal names, applied in order (one per
-                item found).
+            names: optional internal names, exactly one entry per path
+                (an entry may contain ';' separated names, one per item
+                found in that file).
         """
         return client.import_files(paths, names)
 
     @server.tool()
+    @tool_errors
     def xca_crlgen(issuer: str, name: str | None = None) -> str:
         """Generate a certificate revocation list (CRL) for a CA.
 
@@ -117,6 +146,7 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
     # -- requires the upstream CLI patch (feature/cli-revoke-signreq) ------
 
     @server.tool()
+    @tool_errors
     def xca_revoke(item: str, reason: str | None = None) -> str:
         """Revoke a certificate in the database.
 
@@ -129,6 +159,7 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
         return client.revoke(item, reason)
 
     @server.tool()
+    @tool_errors
     def xca_unrevoke(item: str) -> str:
         """Remove the revocation of a certificate (undo xca_revoke).
 
@@ -138,6 +169,7 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
         return client.unrevoke(item)
 
     @server.tool()
+    @tool_errors
     def xca_sign_request(
         request: str,
         signer: str,

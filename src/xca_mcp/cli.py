@@ -8,7 +8,17 @@ Security notes:
     * The database password is never placed on the command line (it
       would be visible in ``ps``). It is handed to XCA through an
       environment variable using the ``env:`` pass-phrase syntax.
-    * ``--no-gui`` is always set so no dialogs can pop up.
+    * ``XCA_NO_GUI=1`` is always set so no dialogs can pop up, and the
+      child's stdin is connected to /dev/null so interactive prompts
+      fail fast instead of hanging or stealing MCP transport bytes.
+
+XCA quirks respected here:
+    * XCA can exit with status 0 after printing an error to stdout
+      (e.g. a partial import), so successful-looking output is scanned
+      for ``Error:`` lines.
+    * Importing several files that contain private keys in ONE XCA
+      invocation fails on the second key. Files are therefore imported
+      one CLI invocation per file.
 """
 import os
 import re
@@ -20,7 +30,7 @@ DEFAULT_TIMEOUT = 180  # seconds
 
 
 class XcaError(Exception):
-    """XCA exited with a non-zero status."""
+    """XCA exited with a non-zero status or reported an error."""
 
     def __init__(self, message: str, returncode: int):
         super().__init__(message)
@@ -30,6 +40,19 @@ class XcaError(Exception):
 def strip_ansi(text: str) -> str:
     """Remove ANSI escape sequences (XCA colorizes its console output)."""
     return ANSI_RE.sub("", text)
+
+
+def _no_dash(value: str) -> str:
+    """Reject user-supplied values that could be parsed as CLI options.
+
+    A leading dash would let a tool argument switch XCA options like
+    ``--database=`` or ``--index=`` on.
+    """
+    if value.startswith("-"):
+        raise ValueError(
+            f"argument {value!r} must not start with '-'"
+        )
+    return value
 
 
 class XcaClient:
@@ -50,7 +73,7 @@ class XcaClient:
     # -- low level ----------------------------------------------------------
 
     def _base_argv(self) -> list[str]:
-        argv = [self.binary, "--no-gui"]
+        argv = [self.binary]
         if self.database:
             argv += ["--database", self.database]
         if self.password:
@@ -67,26 +90,36 @@ class XcaClient:
     def run(self, args: list[str]) -> str:
         """Run ``xca`` with the given arguments and return cleaned stdout.
 
-        Raises XcaError when XCA exits with a non-zero status.
+        Raises XcaError when XCA exits with a non-zero status or when
+        successful-looking output contains an ``Error:`` line.
         """
         argv = self._base_argv() + list(args)
         try:
             proc = subprocess.run(
                 argv,
                 env=self._environment(),
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=self.timeout,
             )
         except subprocess.TimeoutExpired as exc:
             raise XcaError(f"XCA timed out after {self.timeout}s", -1) from exc
+        output = strip_ansi(proc.stdout)
         if proc.returncode != 0:
             message = (proc.stderr or proc.stdout or "").strip()
             raise XcaError(
                 f"XCA exited with code {proc.returncode}: {message}",
                 proc.returncode,
             )
-        return strip_ansi(proc.stdout).rstrip()
+        errors = "\n".join(
+            line for line in output.splitlines() if line.startswith("Error:")
+        )
+        if errors:
+            # XCA sometimes exits 0 after printing an error to stdout
+            # (e.g. a partially failed import).
+            raise XcaError(errors, proc.returncode)
+        return output.rstrip()
 
     # -- read-only operations (audit) ----------------------------------------
 
@@ -113,7 +146,7 @@ class XcaClient:
             raise ValueError(
                 f"unknown format {fmt!r}, expected one of {sorted(options)}"
             )
-        return self.run(["--select", str(item_id), options[fmt]])
+        return self.run(["--select", _no_dash(str(item_id)), options[fmt]])
 
     def version(self) -> str:
         """Return the XCA version string."""
@@ -127,25 +160,52 @@ class XcaClient:
         key_type format: '[RSA|DSA|EC]:[<size>|<curve>]', e.g.
         'RSA:4096', 'EC:prime256v1', 'Ed25519'.
         """
-        args = ["--keygen", key_type]
+        args = ["--keygen", _no_dash(key_type)]
         if name:
-            args += ["--name", name]
+            args += ["--name", _no_dash(name)]
         return self.run(args)
 
     def import_files(
         self, paths: list[str], names: list[str] | None = None
     ) -> str:
-        """Import files (keys, certs, requests, PKCS#12, ...) into the DB."""
-        args = ["--import", "--exit"]
-        if names:
-            args += ["--import-names", ";".join(names)]
-        return self.run(args + list(paths))
+        """Import files (keys, certs, requests, PKCS#12, ...) into the DB.
+
+        XCA fails on the second private key within one invocation, so
+        every path is imported with its own CLI invocation.
+
+        names: optional internal names, one entry per path (an entry
+        may itself contain ';' separated names, one per item found in
+        that file). len(names) must equal len(paths) when given.
+
+        Raises XcaError naming the file on failure.
+        """
+        if not paths:
+            raise ValueError("no files to import")
+        if names is not None and len(names) != len(paths):
+            raise ValueError(
+                f"len(names) ({len(names)}) must match len(paths) "
+                f"({len(paths)})"
+            )
+        outputs = []
+        for i, path in enumerate(paths):
+            _no_dash(path)
+            args = ["--import", "--exit"]
+            if names is not None:
+                args += ["--import-names", names[i]]
+            args.append(path)
+            try:
+                outputs.append(self.run(args))
+            except XcaError as exc:
+                raise XcaError(
+                    f"Import of {path!r} failed: {exc}", exc.returncode
+                ) from exc
+        return "\n".join(o for o in outputs if o)
 
     def crlgen(self, issuer: str, name: str | None = None) -> str:
         """Generate a CRL for the CA identified by name or database id."""
-        args = ["--crlgen", issuer]
+        args = ["--crlgen", _no_dash(issuer)]
         if name:
-            args += ["--name", name]
+            args += ["--name", _no_dash(name)]
         return self.run(args)
 
     # -- requires the upstream patch (feature/cli-revoke-signreq) ------------
@@ -156,15 +216,15 @@ class XcaClient:
         reason: one of the XCA revocation reasons, e.g. 'Superseded',
         'Key Compromise', 'Cessation Of Operation'.
         """
-        args = ["--revoke", item]
+        args = ["--revoke", _no_dash(item)]
         if reason:
-            args += ["--reason", reason]
+            args += ["--reason", _no_dash(reason)]
         return self.run(args)
 
     def unrevoke(self, item: str) -> str:
         """Remove the revocation of the certificate identified by
         name or database id."""
-        return self.run(["--unrevoke", item])
+        return self.run(["--unrevoke", _no_dash(item)])
 
     def sign_request(
         self,
@@ -179,13 +239,13 @@ class XcaClient:
 
         request and signer are identified by name or database id.
         """
-        args = ["--sign-req", request, "--signer", signer]
+        args = ["--sign-req", _no_dash(request), "--signer", _no_dash(signer)]
         if name:
-            args += ["--name", name]
+            args += ["--name", _no_dash(name)]
         if days:
             args += ["--days", str(days)]
         if hash_algo:
-            args += ["--hash", hash_algo]
+            args += ["--hash", _no_dash(hash_algo)]
         if copy_req_ext:
             args.append("--copy-req-ext")
         return self.run(args)

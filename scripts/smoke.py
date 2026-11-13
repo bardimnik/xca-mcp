@@ -42,10 +42,11 @@ def params():
 
 async def call(session, name, args=None):
     res = await session.call_tool(name, args or {})
-    status = "OK" if not res.is_error else "ERROR"
     text = res.content[0].text if res.content else "(empty)"
-    print(f"\n[{status}] {name}")
+    print(f"\n[{'OK' if not res.is_error else 'ERROR'}] {name} {args or ''}")
     print(text[:800])
+    if res.is_error:
+        raise SystemExit(f"smoke test failed at tool {name}: {text}")
     return res
 
 

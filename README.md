@@ -35,19 +35,19 @@ XCA и управлять ею: генерировать ключи, импор�
 ## Патченный XCA (--revoke / --sign-req)
 
 Стоковый CLI XCA (2.9.x) не умеет отзывать сертификаты и подписывать CSR.
-Инструменты выше требуют сборки XCA из ветки `feature/cli-revoke-signreq`
-(патч подготовлен, см. ниже) — укажите её бинарник через `XCA_MCP_BINARY`:
+Инструменты выше требуют сборки XCA из ветки с патчем — она пока живёт
+в форке (пулл-реквест [chris2511/xca#745](https://github.com/chris2511/xca/pull/745),
+апстрим-issue [#556](https://github.com/chris2511/xca/issues/556)):
 
 ```sh
-git -C /path/to/xca clone https://github.com/chris2511/xca
-cd /path/to/xca && git checkout feature/cli-revoke-signreq
+git clone -b feature/cli-revoke-signreq https://github.com/bardimnik/xca
+cd xca
 cmake -B build -DOPENSSL_ROOT_DIR=... && cmake --build build -j
-export XCA_MCP_BINARY=/path/to/xca/build/xca
+export XCA_MCP_BINARY=$PWD/build/xca
 ```
 
 Без патча стоковый XCA берётся из PATH, а новые инструменты вернут
-ошибку «unknown option». Цель — отправить патч апстримом (issue #556),
-после чего оговорка исчезнет.
+понятную ошибку. После мержа PR оговорка исчезнет.
 
 ## Известные ограничения
 
