@@ -146,6 +146,53 @@ def test_crlgen_command(monkeypatch):
     assert argv[argv.index("--name") + 1] == "crl-nov"
 
 
+def test_revoke_command_with_reason(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().revoke("42", reason="Superseded")
+    argv = c["argv"]
+    assert argv[argv.index("--revoke") + 1] == "42"
+    assert argv[argv.index("--reason") + 1] == "Superseded"
+
+
+def test_revoke_command_without_reason(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().revoke("42")
+    argv = c["argv"]
+    assert argv[argv.index("--revoke") + 1] == "42"
+    assert "--reason" not in argv
+
+
+def test_unrevoke_command(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().unrevoke("42")
+    assert c["argv"][c["argv"].index("--unrevoke") + 1] == "42"
+
+
+def test_sign_request_full(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().sign_request(
+        "9", "Test IntermediateCA",
+        name="web-cert", days=90, hash_algo="sha256", copy_req_ext=True,
+    )
+    argv = c["argv"]
+    assert argv[argv.index("--sign-req") + 1] == "9"
+    assert argv[argv.index("--signer") + 1] == "Test IntermediateCA"
+    assert argv[argv.index("--name") + 1] == "web-cert"
+    assert argv[argv.index("--days") + 1] == "90"
+    assert argv[argv.index("--hash") + 1] == "sha256"
+    assert "--copy-req-ext" in argv
+
+
+def test_sign_request_minimal(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().sign_request("9", "Test IntermediateCA")
+    argv = c["argv"]
+    assert argv[argv.index("--sign-req") + 1] == "9"
+    assert argv[argv.index("--signer") + 1] == "Test IntermediateCA"
+    for absent in ("--name", "--days", "--hash", "--copy-req-ext"):
+        assert absent not in argv
+
+
 def test_version_command(monkeypatch):
     c = fake_run(monkeypatch)
     make_client().version()

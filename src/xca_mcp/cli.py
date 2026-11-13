@@ -147,3 +147,45 @@ class XcaClient:
         if name:
             args += ["--name", name]
         return self.run(args)
+
+    # -- requires the upstream patch (feature/cli-revoke-signreq) ------------
+
+    def revoke(self, item: str, reason: str | None = None) -> str:
+        """Revoke the certificate identified by name or database id.
+
+        reason: one of the XCA revocation reasons, e.g. 'Superseded',
+        'Key Compromise', 'Cessation Of Operation'.
+        """
+        args = ["--revoke", item]
+        if reason:
+            args += ["--reason", reason]
+        return self.run(args)
+
+    def unrevoke(self, item: str) -> str:
+        """Remove the revocation of the certificate identified by
+        name or database id."""
+        return self.run(["--unrevoke", item])
+
+    def sign_request(
+        self,
+        request: str,
+        signer: str,
+        name: str | None = None,
+        days: int | None = None,
+        hash_algo: str | None = None,
+        copy_req_ext: bool = False,
+    ) -> str:
+        """Sign a PKCS#10 request with a CA and store the certificate.
+
+        request and signer are identified by name or database id.
+        """
+        args = ["--sign-req", request, "--signer", signer]
+        if name:
+            args += ["--name", name]
+        if days:
+            args += ["--days", str(days)]
+        if hash_algo:
+            args += ["--hash", hash_algo]
+        if copy_req_ext:
+            args.append("--copy-req-ext")
+        return self.run(args)

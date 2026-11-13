@@ -15,9 +15,10 @@ from mcp.server.mcpserver import MCPServer
 from .cli import XcaClient
 
 DB_LIMITATION = (
-    "Note: XCA's command line interface does not support revoking "
-    "certificates or signing CSRs. Those operations still require the "
-    "XCA GUI (or an upstream patch)."
+    "Note: revocation and CSR signing require the upstream patch "
+    "(branch feature/cli-revoke-signreq of chris2511/xca, adds --revoke, "
+    "--unrevoke and --sign-req); stock XCA >= 2.9 only offers keygen, "
+    "import and crlgen on the command line."
 )
 
 
@@ -112,6 +113,54 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
             name: optional internal name of the new CRL.
         """
         return client.crlgen(issuer, name)
+
+    # -- requires the upstream CLI patch (feature/cli-revoke-signreq) ------
+
+    @server.tool()
+    def xca_revoke(item: str, reason: str | None = None) -> str:
+        """Revoke a certificate in the database.
+
+        Args:
+            item: internal name or database id of the certificate.
+            reason: optional revocation reason, e.g. 'Superseded',
+                'Key Compromise', 'Cessation Of Operation',
+                'Certificate Hold'.
+        """
+        return client.revoke(item, reason)
+
+    @server.tool()
+    def xca_unrevoke(item: str) -> str:
+        """Remove the revocation of a certificate (undo xca_revoke).
+
+        Args:
+            item: internal name or database id of the certificate.
+        """
+        return client.unrevoke(item)
+
+    @server.tool()
+    def xca_sign_request(
+        request: str,
+        signer: str,
+        name: str | None = None,
+        days: int | None = None,
+        hash_algo: str | None = None,
+        copy_req_ext: bool = False,
+    ) -> str:
+        """Sign a PKCS#10 certificate request (CSR) with a CA.
+
+        Args:
+            request: internal name or database id of the CSR.
+            signer: internal name or database id of the CA certificate
+                (must have a private key and CA:TRUE).
+            name: optional internal name of the new certificate.
+            days: optional validity in days (default 365).
+            hash_algo: optional signature hash algorithm (e.g. sha256).
+            copy_req_ext: copy the X.509 extensions of the request into
+                the new certificate.
+        """
+        return client.sign_request(
+            request, signer, name, days, hash_algo, copy_req_ext
+        )
 
     return server
 

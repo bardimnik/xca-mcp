@@ -12,6 +12,9 @@ EXPECTED_TOOLS = {
     "xca_import_files",
     "xca_crlgen",
     "xca_version",
+    "xca_revoke",
+    "xca_unrevoke",
+    "xca_sign_request",
 }
 
 
