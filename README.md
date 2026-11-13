@@ -84,6 +84,15 @@ xca-mcp                 # stdio-транспорт
 PYTHONPATH=src python3 -m pytest
 ```
 
+Живой смоук-тест против настоящей базы (выполняет keygen — только на
+одноразовой тестовой БД):
+
+```sh
+xca --no-gui --database /tmp/opencode/test.xdb \
+    --password pass:testpw --keygen RSA:1024 --name smoke-rsa
+PYTHONPATH=src python3 scripts/smoke.py
+```
+
 Тесты не требуют установленного XCA — вызовы `subprocess` подменяются.
 Smoke-тест против реального бинарника: операции без БД (`version`,
 `list-curves`) проверены на XCA 2.9.0.
