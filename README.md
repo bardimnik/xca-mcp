@@ -1,5 +1,7 @@
 # xca-mcp
 
+[![CI](https://github.com/bardimnik/xca-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/bardimnik/xca-mcp/actions/workflows/ci.yml)
+
 MCP-сервер для [XCA](https://github.com/chris2511/xca) (X Certificate and
 Key management) — позволяет ИИ-агенту смотреть в базу ключей/сертификатов
 XCA и управлять ею: генерировать ключи, импортировать объекты, создавать CRL.

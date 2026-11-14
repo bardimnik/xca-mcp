@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package
+        run: pip install -e .
+      - name: Unit and server tests (no XCA needed)
+        run: PYTHONPATH=src python3 -m pytest -q
+      - name: Integration tests against real xca (best effort)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xca || true
+          PYTHONPATH=src python3 -m pytest tests/test_integration.py -v
