@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install package
-        run: pip install -e .
+        run: pip install -e .[dev]
       - name: Unit and server tests (no XCA needed)
         run: PYTHONPATH=src python3 -m pytest -q
       - name: Integration tests against real xca (best effort)
