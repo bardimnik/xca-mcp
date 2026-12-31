@@ -17,11 +17,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from .cli import XcaClient, XcaError
 
 DB_LIMITATION = (
-    "Note: revocation and CSR signing require the upstream patch "
-    "(pull request #745 to chris2511/xca, branch feature/cli-revoke-signreq "
-    "at github.com/bardimnik/xca, adds --revoke, --unrevoke and --sign-req). "
-    "Stock XCA >= 2.9 only offers keygen, import and crlgen on the command "
-    "line; the revoked/sign tools then fail with a clear error."
+    "Note: revocation and CSR signing need --revoke, --unrevoke and "
+    "--sign-req, merged upstream in chris2511/xca on 2026-11-15 "
+    "(pull request #745). Stock XCA >= 2.9 only offers keygen, import "
+    "and crlgen on the command line; the revoked/sign tools then fail "
+    "with a clear error."
 )
 
 

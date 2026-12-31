@@ -208,7 +208,7 @@ class XcaClient:
             args += ["--name", _no_dash(name)]
         return self.run(args)
 
-    # -- requires the upstream patch (feature/cli-revoke-signreq) ------------
+    # -- merged upstream 2026-11-15 (PR #745) --------------------------------
 
     def revoke(self, item: str, reason: str | None = None) -> str:
         """Revoke the certificate identified by name or database id.
