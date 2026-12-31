@@ -105,6 +105,30 @@ def test_sign_request_tool_forwards_arguments(monkeypatch):
     assert "--copy-req-ext" in argv
 
 
+def test_crlgen_tool_forwards_pss(monkeypatch):
+    captured = patch_run(monkeypatch, stdout="crl created\n")
+    server = create_server(binary="xca")
+    res = call(server.call_tool(
+        "xca_crlgen", {"issuer": "Root CA", "pss": True, "pss_saltlen": 32}
+    ))
+    assert not res.is_error
+    argv = captured["argv"]
+    assert "--pss" in argv
+    assert argv[argv.index("--pss-saltlen") + 1] == "32"
+
+
+def test_sign_request_tool_forwards_pss(monkeypatch):
+    captured = patch_run(monkeypatch, stdout="signed\n")
+    server = create_server(binary="xca")
+    res = call(server.call_tool(
+        "xca_sign_request",
+        {"request": "9", "signer": "Test IntermediateCA", "pss": True},
+    ))
+    assert not res.is_error
+    assert "--pss" in captured["argv"]
+    assert "--pss-saltlen" not in captured["argv"]
+
+
 def test_xca_failure_becomes_tool_error_with_details(monkeypatch):
     patch_run(monkeypatch, rc=1, stderr="Error: password wrong\n")
     server = create_server(binary="xca", database="/tmp/ca.xdb", password="pw")

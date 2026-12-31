@@ -201,11 +201,26 @@ class XcaClient:
                 ) from exc
         return "\n".join(o for o in outputs if o)
 
-    def crlgen(self, issuer: str, name: str | None = None) -> str:
+    @staticmethod
+    def _pss_args(pss: bool, pss_saltlen: int | None) -> list[str]:
+        if pss_saltlen is not None and not pss:
+            raise ValueError("--pss-saltlen requires --pss")
+        if pss_saltlen is not None and pss_saltlen < 0:
+            raise ValueError(f"invalid --pss-saltlen: {pss_saltlen}")
+        args: list[str] = []
+        if pss:
+            args.append("--pss")
+            if pss_saltlen is not None:
+                args += ["--pss-saltlen", str(pss_saltlen)]
+        return args
+
+    def crlgen(self, issuer: str, name: str | None = None,
+               pss: bool = False, pss_saltlen: int | None = None) -> str:
         """Generate a CRL for the CA identified by name or database id."""
         args = ["--crlgen", _no_dash(issuer)]
         if name:
             args += ["--name", _no_dash(name)]
+        args += self._pss_args(pss, pss_saltlen)
         return self.run(args)
 
     # -- merged upstream 2026-11-15 (PR #745) --------------------------------
@@ -234,6 +249,8 @@ class XcaClient:
         days: int | None = None,
         hash_algo: str | None = None,
         copy_req_ext: bool = False,
+        pss: bool = False,
+        pss_saltlen: int | None = None,
     ) -> str:
         """Sign a PKCS#10 request with a CA and store the certificate.
 
@@ -248,4 +265,5 @@ class XcaClient:
             args += ["--hash", _no_dash(hash_algo)]
         if copy_req_ext:
             args.append("--copy-req-ext")
+        args += self._pss_args(pss, pss_saltlen)
         return self.run(args)

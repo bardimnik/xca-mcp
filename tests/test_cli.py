@@ -270,6 +270,58 @@ def test_sign_request_full(monkeypatch):
     assert "--copy-req-ext" in argv
 
 
+def test_crlgen_pss_with_saltlen(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().crlgen("Root CA", pss=True, pss_saltlen=32)
+    argv = c["argv"]
+    assert "--pss" in argv
+    assert argv[argv.index("--pss-saltlen") + 1] == "32"
+
+
+def test_crlgen_pss_default_saltlen(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().crlgen("Root CA", pss=True)
+    assert "--pss" in c["argv"]
+    assert "--pss-saltlen" not in c["argv"]
+
+
+def test_crlgen_without_pss_omits_pss_options(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().crlgen("Root CA")
+    assert "--pss" not in c["argv"]
+    assert "--pss-saltlen" not in c["argv"]
+
+
+def test_pss_saltlen_without_pss_rejected():
+    with pytest.raises(ValueError):
+        make_client().crlgen("Root CA", pss_saltlen=32)
+    with pytest.raises(ValueError):
+        make_client().sign_request("9", "CA", pss_saltlen=32)
+
+
+def test_pss_negative_saltlen_rejected():
+    with pytest.raises(ValueError):
+        make_client().crlgen("Root CA", pss=True, pss_saltlen=-1)
+    with pytest.raises(ValueError):
+        make_client().sign_request("9", "CA", pss=True, pss_saltlen=-1)
+
+
+def test_sign_request_pss(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().sign_request("9", "Test IntermediateCA", pss=True)
+    assert "--pss" in c["argv"]
+    assert "--pss-saltlen" not in c["argv"]
+
+
+def test_sign_request_pss_with_saltlen(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().sign_request(
+        "9", "Test IntermediateCA", pss=True, pss_saltlen=20)
+    argv = c["argv"]
+    assert "--pss" in argv
+    assert argv[argv.index("--pss-saltlen") + 1] == "20"
+
+
 def test_sign_request_minimal(monkeypatch):
     c = fake_run(monkeypatch)
     make_client().sign_request("9", "Test IntermediateCA")

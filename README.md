@@ -29,10 +29,10 @@ XCA и управлять ею: генерировать ключи, импор�
 |---|---|
 | `xca_keygen` | Генерация ключа: `RSA:4096`, `EC:prime256v1`, `Ed25519`, … |
 | `xca_import_files` | Импорт PEM/DER, PKCS#10, PKCS#12, CRL в БД |
-| `xca_crlgen` | Генерация CRL для CA (по имени или id) |
+| `xca_crlgen` | Генерация CRL для CA (по имени или id); `pss`/`pss_saltlen` для RSA-PSS |
 | `xca_revoke` | Отзыв сертификата (с причиной) |
 | `xca_unrevoke` | Отмена отзыва |
-| `xca_sign_request` | Подписание CSR с указанным CA |
+| `xca_sign_request` | Подписание CSR с указанным CA; `pss`/`pss_saltlen` для RSA-PSS |
 
 ## Какой XCA нужен
 

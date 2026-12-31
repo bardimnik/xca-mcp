@@ -133,17 +133,26 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
 
     @server.tool()
     @tool_errors
-    def xca_crlgen(issuer: str, name: str | None = None) -> str:
+    def xca_crlgen(
+        issuer: str,
+        name: str | None = None,
+        pss: bool = False,
+        pss_saltlen: int | None = None,
+    ) -> str:
         """Generate a certificate revocation list (CRL) for a CA.
 
         Args:
             issuer: internal name or database id of the issuer
                 certificate.
             name: optional internal name of the new CRL.
+            pss: sign with RSA-PSS instead of PKCS#1 v1.5 (RSA keys
+                only).
+            pss_saltlen: salt length in bytes for RSA-PSS; default is
+                the digest length. Requires pss=True.
         """
-        return client.crlgen(issuer, name)
+        return client.crlgen(issuer, name, pss, pss_saltlen)
 
-    # -- requires the upstream CLI patch (feature/cli-revoke-signreq) ------
+    # -- merged upstream 2026-11-15 (PR #745) --------------------------------
 
     @server.tool()
     @tool_errors
@@ -177,6 +186,8 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
         days: int | None = None,
         hash_algo: str | None = None,
         copy_req_ext: bool = False,
+        pss: bool = False,
+        pss_saltlen: int | None = None,
     ) -> str:
         """Sign a PKCS#10 certificate request (CSR) with a CA.
 
@@ -189,9 +200,14 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
             hash_algo: optional signature hash algorithm (e.g. sha256).
             copy_req_ext: copy the X.509 extensions of the request into
                 the new certificate.
+            pss: sign with RSA-PSS instead of PKCS#1 v1.5 (RSA keys
+                only).
+            pss_saltlen: salt length in bytes for RSA-PSS; default is
+                the digest length. Requires pss=True.
         """
         return client.sign_request(
-            request, signer, name, days, hash_algo, copy_req_ext
+            request, signer, name, days, hash_algo, copy_req_ext,
+            pss, pss_saltlen,
         )
 
     return server
