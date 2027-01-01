@@ -372,3 +372,10 @@ def test_export_ssh_private_without_file_rejected():
 def test_export_ssh_dash_key_rejected():
     with pytest.raises(ValueError):
         make_client().export_ssh("--database=/etc/passwd")
+
+
+def test_sign_request_non_positive_days_rejected():
+    with pytest.raises(ValueError):
+        make_client().sign_request("9", "CA", days=0)
+    with pytest.raises(ValueError):
+        make_client().sign_request("9", "CA", days=-1)

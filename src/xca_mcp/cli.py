@@ -275,7 +275,9 @@ class XcaClient:
         args = ["--sign-req", _no_dash(request), "--signer", _no_dash(signer)]
         if name:
             args += ["--name", _no_dash(name)]
-        if days:
+        if days is not None:
+            if days < 1:
+                raise ValueError(f"invalid --days: {days}")
             args += ["--days", str(days)]
         if hash_algo:
             args += ["--hash", _no_dash(hash_algo)]
