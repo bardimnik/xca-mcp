@@ -169,6 +169,24 @@ def create_server(client: XcaClient | None = None, **client_kwargs) -> MCPServer
 
     @server.tool()
     @tool_errors
+    def xca_export_ssh(
+        key: str,
+        private: bool = False,
+        file: str | None = None,
+    ) -> str:
+        """Export an SSH2 key (RSA, DSA, EC P-256/P-384, Ed25519).
+
+        Args:
+            key: internal name or database id of the key.
+            private: export the private key instead of the public one.
+                Private keys are never printed to stdout.
+            file: write to this file instead of returning the key
+                as text. Required when private=True.
+        """
+        return client.export_ssh(key, private, file)
+
+    @server.tool()
+    @tool_errors
     def xca_unrevoke(item: str) -> str:
         """Remove the revocation of a certificate (undo xca_revoke).
 

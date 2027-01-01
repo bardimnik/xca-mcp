@@ -336,3 +336,39 @@ def test_version_command(monkeypatch):
     c = fake_run(monkeypatch)
     make_client().version()
     assert "--version" in c["argv"]
+
+
+def test_export_ssh_public_to_stdout(monkeypatch):
+    c = fake_run(monkeypatch, stdout="ssh-rsa AAA...\n")
+    out = make_client().export_ssh("mykey")
+    argv = c["argv"]
+    assert argv[argv.index("--ssh-export") + 1] == "mykey"
+    assert "--ssh-private" not in argv
+    assert "--ssh-file" not in argv
+    assert out == "ssh-rsa AAA..."
+
+
+def test_export_ssh_public_to_file(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().export_ssh("mykey", file="/tmp/mykey.pub")
+    argv = c["argv"]
+    assert argv[argv.index("--ssh-file") + 1] == "/tmp/mykey.pub"
+    assert "--ssh-private" not in argv
+
+
+def test_export_ssh_private_to_file(monkeypatch):
+    c = fake_run(monkeypatch)
+    make_client().export_ssh("mykey", private=True, file="/tmp/mykey")
+    argv = c["argv"]
+    assert "--ssh-private" in argv
+    assert argv[argv.index("--ssh-file") + 1] == "/tmp/mykey"
+
+
+def test_export_ssh_private_without_file_rejected():
+    with pytest.raises(ValueError):
+        make_client().export_ssh("mykey", private=True)
+
+
+def test_export_ssh_dash_key_rejected():
+    with pytest.raises(ValueError):
+        make_client().export_ssh("--database=/etc/passwd")

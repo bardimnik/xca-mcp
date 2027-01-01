@@ -236,6 +236,22 @@ class XcaClient:
             args += ["--reason", _no_dash(reason)]
         return self.run(args)
 
+    def export_ssh(self, key: str, private: bool = False,
+                   file: str | None = None) -> str:
+        """Export an SSH2 key (RSA, DSA, EC P-256/P-384, Ed25519).
+
+        Public keys go to stdout unless `file` is given. Private keys
+        are never printed: `file` is required with private=True.
+        """
+        if private and not file:
+            raise ValueError("private SSH export requires a file")
+        args = ["--ssh-export", _no_dash(key)]
+        if private:
+            args.append("--ssh-private")
+        if file:
+            args += ["--ssh-file", _no_dash(file)]
+        return self.run(args)
+
     def unrevoke(self, item: str) -> str:
         """Remove the revocation of the certificate identified by
         name or database id."""

@@ -134,3 +134,36 @@ def test_xca_failure_becomes_tool_error_with_details(monkeypatch):
     server = create_server(binary="xca", database="/tmp/ca.xdb", password="pw")
     with pytest.raises(ToolError, match="password wrong"):
         call(server.call_tool("xca_list_items", {}))
+
+
+def test_export_ssh_tool_public(monkeypatch):
+    captured = patch_run(monkeypatch, stdout="ecdsa-sha2-nistp384 AAA...\n")
+    server = create_server(binary="xca")
+    res = call(server.call_tool("xca_export_ssh", {"key": "p384"}))
+    assert not res.is_error
+    assert res.content[0].text == "ecdsa-sha2-nistp384 AAA..."
+    argv = captured["argv"]
+    assert argv[argv.index("--ssh-export") + 1] == "p384"
+    assert "--ssh-private" not in argv
+
+
+def test_export_ssh_tool_private_to_file(monkeypatch):
+    captured = patch_run(monkeypatch, stdout="")
+    server = create_server(binary="xca")
+    res = call(server.call_tool(
+        "xca_export_ssh",
+        {"key": "p384", "private": True, "file": "/tmp/p384"},
+    ))
+    assert not res.is_error
+    argv = captured["argv"]
+    assert "--ssh-private" in argv
+    assert argv[argv.index("--ssh-file") + 1] == "/tmp/p384"
+
+
+def test_export_ssh_tool_private_without_file_is_error(monkeypatch):
+    patch_run(monkeypatch)
+    server = create_server(binary="xca")
+    with pytest.raises(ToolError, match="requires a file"):
+        call(server.call_tool(
+            "xca_export_ssh", {"key": "p384", "private": True},
+        ))
