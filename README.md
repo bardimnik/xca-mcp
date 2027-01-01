@@ -40,7 +40,7 @@ XCA и управлять ею: генерировать ключи, импор�
 |---|---|
 | **Стоковый XCA ≥ 2.9.0** | всё, кроме `xca_revoke` / `xca_unrevoke` / `xca_sign_request` (они вернут понятную ошибку) |
 | **Сборка из main апстрима** ([chris2511/xca](https://github.com/chris2511/xca)) | всё: revoke/sign-req слиты в main 15.11.2026 (PR [#745](https://github.com/chris2511/xca/pull/745)), войдут в следующий релиз |
-| **Ветка `bundled` форка** ([bardimnik/xca](https://github.com/bardimnik/xca/tree/bundled)) | всё + Ed25519-подпись на PKCS#11-токенах под OpenSSL 4.x (in-process провайдер, PR [#747](https://github.com/chris2511/xca/pull/747)); CI собирает бинарь-артефакт против OpenSSL 3.x и 4.x |
+| **Ветка `bundled` форка** ([bardimnik/xca](https://github.com/bardimnik/xca/tree/bundled)) | всё + Ed25519-, RSA- и EC-подпись на PKCS#11-токенах через in-process провайдер (PR [#747](https://github.com/chris2511/xca/pull/747)), включая RSA-PSS для токенных ключей; CI собирает бинарь-артефакт против OpenSSL 3.x и 4.x |
 
 Укажите выбранный бинарник через `XCA_MCP_BINARY` (по умолчанию — `xca` из PATH).
 
