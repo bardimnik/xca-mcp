@@ -116,6 +116,10 @@ PYTHONPATH=src python3 scripts/smoke.py
 Smoke-тест против реального бинарника: операции без БД (`version`,
 `list-curves`) проверены на XCA 2.9.0.
 
+## Changelog
+
+См. [CHANGELOG.md](CHANGELOG.md).
+
 ## Структура
 
 ```
